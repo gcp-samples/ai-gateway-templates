@@ -5,7 +5,7 @@ fi
 
 # generate templates for google cloud model garden models
 # gemini global
-aft -n models-googlecloud-gemini -i ai-proxy-googlecloud -o ./templates/models-googlecloud-gemini.yaml -f feature -p "ModelBasePath=/gemini,AllowedModelPatterns=gemini,FailoverModel=gemini-flash-latest"
+aft -i ai-proxy-googlecloud -o ./templates/models-googlecloud-gemini.yaml -f feature -p "ModelBasePath=/gemini,AllowedModelPatterns=gemini,FailoverModel=gemini-flash-latest"
 # gemini eu
 aft -i ai-proxy-googlecloud -o ./templates/models-googlecloud-gemini-eu.yaml -f feature -p "ModelBasePath=/eu/gemini,TargetUrl=https://aiplatform.eu.rep.googleapis.com,AllowedModelPatterns=gemini,FailoverModel=gemini-flash-latest"
 # gemini us
