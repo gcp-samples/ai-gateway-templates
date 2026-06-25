@@ -1,8 +1,21 @@
 name: models-googlecloud-gemini
-displayName: Google Cloud Model Garden Gemini Proxy
+displayName: AI Gemini Google Cloud Model Proxy
 type: feature
 description: Proxies the endpoints for Google Cloud Model Garden models.
-documentation: ""
+documentation: |-
+  **Prerequisites**
+  - AI DataCollectors must be created in Apigee Analytics
+
+  ```sh
+  PROJECT_ID=YOUR_APIGEE_PROJECT
+  apigeecli datacollectors create -d "Model name" -n dc_ai_model -p STRING --org "$PROJECT_ID" --default-token
+  apigeecli datacollectors create -d "Model cost center" -n dc_ai_cost_center -p STRING --org "$PROJECT_ID" --default-token
+  apigeecli datacollectors create -d "Total token count" -n dc_ai_total_token_count -p INTEGER --org "$PROJECT_ID" --default-token
+  apigeecli datacollectors create -d "Prompt token count" -n dc_ai_prompt_token_count -p INTEGER --org "$PROJECT_ID" --default-token
+  apigeecli datacollectors create -d "Total token count" -n dc_ai_response_token_count -p INTEGER --org "$PROJECT_ID" --default-token
+  apigeecli datacollectors create -d "Model response type" -n dc_ai_response_type -p STRING --org "$PROJECT_ID" --default-token
+  apigeecli datacollectors create -d "Time to first token" -n dc_ai_time_first_token -p INTEGER --org "$PROJECT_ID" --default-token
+  ```
 categories:
   - llm
   - ai
@@ -11,17 +24,27 @@ parameters:
     paths:
       - $.endpoints[:1].basePath
     description: The base path to offer the AI proxy on.
-    default: /openai
+    default: /gemini
     examples:
       - /gemini
       - /llm
+  - name: TargetUrl
+    paths:
+      - $.targets[:1].url
+      - $.targets[:1].httpTargetConnection.url
+    description: The model's target URL to direct proxy traffic.
+    default: https://aiplatform.googleapis.com
+    examples:
+      - https://aiplatform.googleapis.com
+      - https://aiplatform.eu.rep.googleapis.com
+      - https://aiplatform.us.rep.googleapis.com
   - name: AllowedModelPatterns
     displayName: AllowedModelPatterns
     description: Configuration input for AllowedModelPatterns
-    default: gpt
+    default: gemini
     examples:
-      - google
-      - anthropic
+      - flash
+      - sonnet
     maps: {}
   - name: DeniedModelPatterns
     displayName: DeniedModelPatterns
@@ -29,42 +52,51 @@ parameters:
     default: ""
     examples:
       - pro
-      - mythos
+      - opus
     maps: {}
   - name: OverrideModel
     displayName: OverrideModel
     description: Configuration input for OverrideModel
     default: ""
     examples:
-      - google/gemini-flash-latest
+      - my-forced-model
     maps: {}
   - name: DefaultModel
     displayName: DefaultModel
     description: Configuration input for DefaultModel
     default: ""
     examples:
-      - google/gemini-flash-latest
+      - my-default-model
     maps: {}
-  - name: FallbackModel
-    displayName: FallbackModel
-    description: Configuration input for FallbackModel
+  - name: FailoverModel
+    displayName: FailoverModel
+    description: Configuration input for FailoverModel
     default: gemini-flash-latest
     examples:
-      - gemini-flash-latest
+      - my-backup-model
     maps: {}
-  - name: FallbackBasePath
-    displayName: FallbackBasePath
+  - name: FailoverBasePath
+    displayName: FailoverBasePath
     description: If a failover should go to a different base path, configure here.
       Default is to try the same path with the failover model.
     default: ""
     examples: []
     maps: {}
+  - name: ServiceAccountAuth
+    description: If a Google Cloud Service Account should be used in the proxy
+      deployment, or not.
+    default: true
+    examples:
+      - true
+      - false
+    maps:
+      "false": remove=$.targets[*].auth,$.targets[*].scopes,$.targets[*].httpTargetConnection.authentication
 endpoints:
-  - name: openai
+  - name: googlecloud
     basePath: /models
     routes:
       - name: default
-        target: openai
+        target: googlecloud
     flows:
       - name: PreFlow
         mode: Request
@@ -74,24 +106,31 @@ endpoints:
           - name: JS-CheckModel
     faultRules: []
 targets:
-  - name: openai
-    url: https://api.openai.com
+  - name: googlecloud
+    url: https://aiplatform.googleapis.com
+    auth: GoogleAccessToken
+    scopes:
+      - https://www.googleapis.com/auth/cloud-platform
     flows:
       - name: PostFlow
         mode: Response
         steps:
           - name: JS-Analytics
             condition: response.content != ""
+          - name: DC-TokenAnalytics
+            condition: ai.promptTokenCount != null
       - name: EventFlow
         mode: Response
         steps:
           - name: JS-Analytics
             condition: ai.responseTokenCount == null
+          - name: DC-TokenAnalytics
+            condition: ai.promptTokenCount != null
     faultRules: []
     defaultFaultRule:
       name: default-fault
       steps:
-        - name: JS-SetFallback
+        - name: JS-SetFailover
     httpTargetConnection:
       properties:
         property:
@@ -99,7 +138,114 @@ targets:
             name: io.timeout.millis
           value: "18000000"
       url: https://aiplatform.googleapis.com
+      authentication:
+        googleAccessToken:
+          scopes:
+            scope: https://www.googleapis.com/auth/cloud-platform
 policies:
+  - name: JS-SetFailover
+    type: Javascript
+    content:
+      javascript:
+        metadata:
+          continueOnError: "false"
+          enabled: "true"
+          timeLimit: "10000"
+          name: JS-SetFailover
+        displayName: JS-SetFailover
+        properties: {}
+        source: "
+
+          \    var path = context.getVariable(\"originalUrl\");
+
+          \    var basePath = context.getVariable(\"proxy.basepath\");
+
+          \    var payload = request.content;
+
+          \    var currentModel = context.getVariable(\"ai.model\");
+
+          \    var failoverModel =
+          context.getVariable(\"propertyset.ai.FailoverModel\");
+
+          \    var failoverBasePath =
+          context.getVariable(\"propertyset.ai.FailoverBasePath\");
+
+          \    if (!failoverBasePath) failoverBasePath = basePath;
+
+
+          \    if (path.includes(currentModel)) {
+
+          \      // api is URL-based, forward to Failover
+
+          \      path = path.replace(basePath, failoverBasePath);
+
+          \      path = path.replace(currentModel, failoverModel);
+
+
+          \      context.setVariable(\"response.status.code\", 307);
+
+          \      context.setVariable(\"response.header.location\", path)
+
+          \    } else if (payload.includes(currentModel)) {
+
+          \      // api is payload-based
+
+          \      var apiKey = context.getVariable(\"request.header.x-api-key\");
+
+          \      var bearerToken =
+          context.getVariable(\"request.header.authorization\");
+
+          \      print(\"apiKey: \" + apiKey + \" token: \" + bearerToken);
+
+          \      path = path.replace(basePath, failoverBasePath);
+
+          \      payload = payload.replace(currentModel, failoverModel);
+
+          \      var headers = {};
+
+          \      if (apiKey) headers[\"x-api-key\"] = apiKey;
+
+          \      if (bearerToken) headers[\"authorization\"] = bearerToken;
+
+          \      print(\"sending request data\");
+
+          \      var myRequest = new Request(path, \"POST\", headers,
+          String(payload));
+
+          \      print(\"waiting for response\");
+
+          \      function onComplete(response, error) {
+
+          \        // print(response.content);
+
+          \        // print(response.status);
+
+          \        // Check if the HTTP request was successful
+
+          \        print(\"got response\");
+
+          \        if (response) {
+
+          \          context.setVariable(\"response.content\",
+          response.content);
+
+          \          context.setVariable(\"response.status\", response.status);
+
+          \        } else if (error) {
+
+          \          context.setVariable(\"response.content\", error.content);
+
+          \          context.setVariable(\"response.status\", error.status);
+
+          \        }
+
+          \      }
+
+          \      httpClient.send(myRequest, onComplete);
+
+          \    }
+
+          \  "
   - name: AM-SetVariables
     type: AssignMessage
     content:
@@ -116,14 +262,62 @@ policies:
               metadata:
                 name: accept-encoding
         assignVariable:
-          name: originalHostName
-          ref: request.header.host
+          - name: originalHostName
+            ref: request.header.host
+          - name: originalUrl
+            ref: proxy.url
         ignoreUnresolvedVariables: "true"
         assignTo:
           metadata:
             createNew: "false"
             transport: http
             type: request
+  - name: DC-TokenAnalytics
+    type: DataCapture
+    content:
+      dataCapture:
+        metadata:
+          name: DC-TokenAnalytics
+          continueOnError: "false"
+          enabled: "true"
+        displayName: DC-TokenAnalytics
+        ignoreUnresolvedVariables: "false"
+        capture:
+          - collect:
+              metadata:
+                ref: ai.model
+                default: unknown
+            dataCollector: dc_ai_model
+          - collect:
+              metadata:
+                ref: ai.promptTokenCount
+                default: "0"
+            dataCollector: dc_ai_prompt_token_count
+          - collect:
+              metadata:
+                ref: ai.responseTokenCount
+                default: "0"
+            dataCollector: dc_ai_response_token_count
+          - collect:
+              metadata:
+                ref: ai.totalTokenCount
+                default: "0"
+            dataCollector: dc_ai_total_token_count
+          - collect:
+              metadata:
+                ref: ai.responseType
+                default: unknown
+            dataCollector: dc_ai_response_type
+          - collect:
+              metadata:
+                ref: ai.timeToFirstToken
+                default: "0"
+            dataCollector: dc_ai_time_first_token
+          - collect:
+              metadata:
+                ref: ai.costCenter
+                default: unknown
+            dataCollector: dc_ai_cost_center
   - name: JS-Analytics
     type: Javascript
     content:
@@ -142,6 +336,7 @@ policies:
             contentString = context.getVariable("response.content");
             type = "non-streaming"
           }
+          context.setVariable("ai.responseType", type);
           print(contentString);
 
           var modelName = context.getVariable("ai.model");
@@ -155,7 +350,10 @@ policies:
           }
           var usageData = getUsageData(contentString);
           if (usageData.model) context.setVariable("ai.model", usageData.model);
-          if (usageData.requestTokenCount) context.setVariable("ai.requestTokenCount", usageData.requestTokenCount);
+          if (usageData.requestTokenCount) {
+            context.setVariable("ai.promptTokenCount", usageData.requestTokenCount);
+            context.setVariable("ai.requestTokenCount", usageData.requestTokenCount);
+          }
           if (modelName) usageData.model = modelName;
           if (requestTokenCount) usageData.requestTokenCount = requestTokenCount;
           if (timeToFirstToken) usageData.timeToFirstToken = timeToFirstToken;
@@ -167,20 +365,21 @@ policies:
             else
               usageData.costCenter = "unknown";
 
+            context.setVariable("ai.costCenter", usageData.costCenter);
             context.setVariable("ai.responseTokenCount", usageData.responseTokenCount);
             usageData.totalTokenCount = usageData.requestTokenCount + usageData.responseTokenCount;
             context.setVariable("ai.totalTokenCount", usageData.totalTokenCount.toString());
             usageData.type = type;
             print("Sending analytics data: " + JSON.stringify(usageData));
-            var host = context.getVariable("originalHostName");
-            var headers = {"Content-Type": "application/json"};
-            var apiKey = context.getVariable("verifyapikey.VA-VerifyKey.client_id");
-            if (apiKey) {
-              headers["x-api-key"] = apiKey;
-            }
-            var myRequest = new Request('https://' + host + "/ai-analytics","POST", headers, JSON.stringify(usageData));
-            print("Sending to: " + 'https://' + host + "/ai-analytics");
-            httpClient.send(myRequest);
+            // var host = context.getVariable("originalHostName");
+            // var headers = {"Content-Type": "application/json"};
+            // var apiKey = context.getVariable("verifyapikey.VA-VerifyKey.client_id");
+            // if (apiKey) {
+            //   headers["x-api-key"] = apiKey;
+            // }
+            // var myRequest = new Request('https://' + host + "/ai-analytics","POST", headers, JSON.stringify(usageData));
+            // print("Sending to: " + 'https://' + host + "/ai-analytics");
+            // httpClient.send(myRequest);
           }
         includeUrl: jsc://ai-functions.js
   - name: JS-CheckModel
@@ -195,7 +394,7 @@ policies:
         displayName: JS-CheckModel
         properties: {}
         source: |
-
+          
           var allowed_model_patterns = context.getVariable("propertyset.ai.AllowedModelPatterns");
           var denied_model_patterns = context.getVariable("propertyset.ai.DeniedModelPatterns");
           var override_model = context.getVariable("propertyset.ai.OverrideModel");
@@ -258,44 +457,6 @@ policies:
             context.setVariable('request.content', JSON.stringify(requestContent));
           }
         includeUrl: jsc://ai-functions.js
-  - name: JS-SetFallback
-    type: Javascript
-    content:
-      javascript:
-        metadata:
-          continueOnError: "false"
-          enabled: "true"
-          timeLimit: "200"
-          name: JS-SetFallback
-        displayName: JS-SetFallback
-        properties: {}
-        source: "
-
-          \    var path = context.getVariable(\"originalUrl\");
-
-          \    var basePath = context.getVariable(\"proxy.basepath\");
-
-          \    var currentModel = context.getVariable(\"ai.model\");
-
-          \    var fallbackModel =
-          context.getVariable(\"propertyset.ai.FallbackModel\");
-
-          \    var fallbackBasePath =
-          context.getVariable(\"propertyset.ai.FallbackBasePath\");
-
-          \    if (!fallbackBasePath) fallbackBasePath = basePath;
-
-
-          \    path = path.replace(basePath, fallbackBasePath);
-
-          \    path = path.replace(currentModel, fallbackModel);
-
-
-          \    context.setVariable(\"response.header.location\", path)
-
-          \    context.setVariable(\"response.status.code\", 307);
-
-          \  "
   - name: KVM-LoadConfig
     type: KeyValueMapOperations
     content:
@@ -324,7 +485,7 @@ policies:
                 parameter: DefaultModel
               setValue: google/gemini-flash-latest
             - key:
-                parameter: FallbackModel
+                parameter: FailoverModel
               setValue: google/gemini-flash-latest
         get:
           - metadata:
@@ -348,12 +509,64 @@ policies:
             key:
               parameter: DefaultModel
           - metadata:
-              assignTo: ai.fallbackModel
+              assignTo: ai.failoverModel
               index: "1"
             key:
-              parameter: FallbackModel
+              parameter: FailoverModel
         scope: environment
 resources:
+  - name: analytics.js
+    type: jsc
+    content: |
+      var contentString = context.getVariable("response.event.current.content");
+      var type = "streaming";
+      if (!contentString) {
+        contentString = context.getVariable("response.content");
+        type = "non-streaming"
+      }
+      print(contentString);
+
+      var modelName = context.getVariable("ai.model");
+      var requestTokenCount = context.getVariable("ai.requestTokenCount");
+      var timeToFirstToken = context.getVariable("ai.timeToFirstToken");
+      if (!timeToFirstToken) {
+        var request_start_time = context.getVariable('client.received.start.timestamp');
+        var timeNow = Date.now();
+        timeToFirstToken = timeNow - request_start_time;
+        context.setVariable("ai.timeToFirstToken", timeToFirstToken);
+      }
+      var usageData = getUsageData(contentString);
+      if (usageData.model) context.setVariable("ai.model", usageData.model);
+      if (usageData.requestTokenCount) context.setVariable("ai.requestTokenCount", usageData.requestTokenCount);
+      if (modelName) usageData.model = modelName;
+      if (requestTokenCount) usageData.requestTokenCount = requestTokenCount;
+      if (timeToFirstToken) usageData.timeToFirstToken = timeToFirstToken;
+
+      if (usageData.responseTokenCount > 0) {
+        context.setVariable("ai.responseTokenCount", usageData.responseTokenCount);
+        usageData.totalTokenCount = usageData.requestTokenCount + usageData.responseTokenCount;
+        context.setVariable("ai.totalTokenCount", usageData.totalTokenCount.toString());
+        usageData.type = type;
+        print("Sending analytics data: " + JSON.stringify(usageData));
+        var host = context.getVariable("originalHostName");
+        var headers = {"Content-Type": "application/json"};
+        var apiKey = context.getVariable("verifyapikey.VA-VerifyKey.client_id");
+        if (apiKey) {
+          headers["x-api-key"] = apiKey;
+        }
+        var myRequest = new Request('https://' + host + "/ai-analytics","POST", headers, JSON.stringify(usageData));
+        print("Sending to: " + 'https://' + host + "/ai-analytics");
+        httpClient.send(myRequest);
+      }
+  - name: ai.properties
+    type: properties
+    content: |
+      AllowedModelPatterns={AllowedModelPatterns}
+      DeniedModelPatterns={DeniedModelPatterns}
+      OverrideModel={OverrideModel}
+      DefaultModel={DefaultModel}
+      FailoverModel={FailoverModel}
+      FailoverBasePath={FailoverBasePath}
   - name: ai-functions.js
     type: jsc
     content: |
@@ -710,56 +923,4 @@ resources:
         exports.testAllowedModels = testAllowedModels;
         exports.testDeniedModels = testDeniedModels;
       }
-  - name: analytics.js
-    type: jsc
-    content: |
-      var contentString = context.getVariable("response.event.current.content");
-      var type = "streaming";
-      if (!contentString) {
-        contentString = context.getVariable("response.content");
-        type = "non-streaming"
-      }
-      print(contentString);
-
-      var modelName = context.getVariable("ai.model");
-      var requestTokenCount = context.getVariable("ai.requestTokenCount");
-      var timeToFirstToken = context.getVariable("ai.timeToFirstToken");
-      if (!timeToFirstToken) {
-        var request_start_time = context.getVariable('client.received.start.timestamp');
-        var timeNow = Date.now();
-        timeToFirstToken = timeNow - request_start_time;
-        context.setVariable("ai.timeToFirstToken", timeToFirstToken);
-      }
-      var usageData = getUsageData(contentString);
-      if (usageData.model) context.setVariable("ai.model", usageData.model);
-      if (usageData.requestTokenCount) context.setVariable("ai.requestTokenCount", usageData.requestTokenCount);
-      if (modelName) usageData.model = modelName;
-      if (requestTokenCount) usageData.requestTokenCount = requestTokenCount;
-      if (timeToFirstToken) usageData.timeToFirstToken = timeToFirstToken;
-
-      if (usageData.responseTokenCount > 0) {
-        context.setVariable("ai.responseTokenCount", usageData.responseTokenCount);
-        usageData.totalTokenCount = usageData.requestTokenCount + usageData.responseTokenCount;
-        context.setVariable("ai.totalTokenCount", usageData.totalTokenCount.toString());
-        usageData.type = type;
-        print("Sending analytics data: " + JSON.stringify(usageData));
-        var host = context.getVariable("originalHostName");
-        var headers = {"Content-Type": "application/json"};
-        var apiKey = context.getVariable("verifyapikey.VA-VerifyKey.client_id");
-        if (apiKey) {
-          headers["x-api-key"] = apiKey;
-        }
-        var myRequest = new Request('https://' + host + "/ai-analytics","POST", headers, JSON.stringify(usageData));
-        print("Sending to: " + 'https://' + host + "/ai-analytics");
-        httpClient.send(myRequest);
-      }
-  - name: ai.properties
-    type: properties
-    content: |
-      AllowedModelPatterns={AllowedModelPatterns}
-      DeniedModelPatterns={DeniedModelPatterns}
-      OverrideModel={OverrideModel}
-      DefaultModel={DefaultModel}
-      FallbackModel={FallbackModel}
-      FallbackBasePath={FallbackBasePath}
 tests: []

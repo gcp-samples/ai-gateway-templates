@@ -11,9 +11,21 @@ source ./initialize.sh
 ### Deploy
 Use these instructions to deploy the proxies from the different model providers.
 
-#### Gemini
+#### Google Cloud Gemini
+Deploy proxies for the Google Cloud Model Garden Gemini models.
 ```sh
-aft -i models-googlecloud-gemini.yaml -o $GOOGLE_CLOUD_PROJECT:$APIGEE_ENVIRONMENT
-aft -i models-googlecloud-gemini-eu.yaml -o $GOOGLE_CLOUD_PROJECT:$APIGEE_ENVIRONMENT
-aft -i models-googlecloud-gemini-us.yaml -o $GOOGLE_CLOUD_PROJECT:$APIGEE_ENVIRONMENT
+aft -i ./templates/models-googlecloud-gemini.yaml -o $GOOGLE_CLOUD_PROJECT:$APIGEE_ENVIRONMENT
+aft -i ./templates/models-googlecloud-gemini-eu.yaml -o $GOOGLE_CLOUD_PROJECT:$APIGEE_ENVIRONMENT
+aft -i ./templates/models-googlecloud-gemini-us.yaml -o $GOOGLE_CLOUD_PROJECT:$APIGEE_ENVIRONMENT
+```
+
+### Anthropic
+Deploy proxies for Anthropic native models.
+```bash
+aft -i ./templates/models-anthropic.yaml -o $GOOGLE_CLOUD_PROJECT:$APIGEE_ENVIRONMENT
+```
+
+## OpenAI
+```bash
+aft -i ./templates/models-openai.yaml -o $GOOGLE_CLOUD_PROJECT:$APIGEE_ENVIRONMENT
 ```

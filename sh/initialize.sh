@@ -12,7 +12,10 @@ echo "export GOOGLE_CLOUD_LOCATION=$GOOGLE_CLOUD_LOCATION" >> .env
 
 source .env
 
-npm i apigee-templater -g
+# install aft, if not already installed
+if ! aft -v 2>/dev/null | grep -q "Apigee Feature Templater"; then
+  npm i apigee-templater -g
+fi
 
 # create apigee data collectors
 # dc_ai_model
