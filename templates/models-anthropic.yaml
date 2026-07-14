@@ -83,11 +83,11 @@ parameters:
     examples: []
     maps: {}
 endpoints:
-  - name: models
-    basePath: /models
+  - name: anthropic
+    basePath: /anthropic
     routes:
       - name: default
-        target: modelprovider
+        target: anthropic
     flows:
       - name: PreFlow
         mode: Request
@@ -97,7 +97,7 @@ endpoints:
           - name: JS-CheckModel
     faultRules: []
 targets:
-  - name: modelprovider
+  - name: anthropic
     url: https://aiplatform.googleapis.com
     flows:
       - name: PostFlow
@@ -378,7 +378,7 @@ policies:
         displayName: JS-CheckModel
         properties: {}
         source: |
-          
+
           var allowed_model_patterns = context.getVariable("propertyset.ai.AllowedModelPatterns");
           var denied_model_patterns = context.getVariable("propertyset.ai.DeniedModelPatterns");
           var override_model = context.getVariable("propertyset.ai.OverrideModel");

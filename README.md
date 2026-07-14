@@ -2,14 +2,32 @@
 This repository has a series of templates for common AI models & tools.
 
 ### Prerequsites
-In order to use these templates, you need to have the [aft](https://github.com/apigee/apigee-templater) tool installed and these Apigee Data Collectors created. You can run the **initialize.sh** script to install and configure Apigee.
+In order to use these templates, you need to have the [aft](https://github.com/apigee/apigee-templater) tool installed, either Apigee X or Hybrid provisioned, and these Apigee Data Collectors created. You can run these commands to initialize.
 
 ```sh
-source ./initialize.sh
+# Set environment variables
+GOOGLE_CLOUD_PROJECT=your-project-id
+GOOGLE_CLOUD_LOCATION=europe-west1
+APIGEE_ENVIRONMENT=your-apigee-env
+
+# Install aft
+npm i apigee-templater -g
+
+# Initialize Apigee AI Data Collectors
+cd tf
+terraform init
+terraform apply -var="project_id=$GOOGLE_CLOUD_PROJECT"
+cd ..
 ```
 
 ### Deploy
 Use these instructions to deploy the proxies from the different model providers.
+
+#### LLM Router
+This template routes between all models at the common **/llm** path.
+```sh
+aft -i ./templates/models-all.yaml -o -o $GOOGLE_CLOUD_PROJECT:$APIGEE_ENVIRONMENT
+```
 
 #### Google Cloud Gemini
 Deploy proxies for the Google Cloud Model Garden Gemini models.

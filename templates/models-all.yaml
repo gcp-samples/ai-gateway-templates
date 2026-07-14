@@ -1,0 +1,70 @@
+name: LLM Router
+displayName: LLM Router
+type: feature
+description: This proxy routes LLM traffic between Google Cloud Model Garden, Gemini, Anthropic and OpenAI.
+defaultEndpoint:
+  name: default
+  basePath: /llm
+  routes:
+    - name: anthropic
+      condition: proxy.pathsuffix MatchesPath "/v1/messages"
+      target: anthropic
+    - name: googlecloud
+      condition: proxy.pathsuffix MatchesPath "/v1/projects"
+      target: googlecloud
+    - name: openai
+      condition: proxy.pathsuffix MatchesPath "/v1/responses"
+      target: openai
+    - name: gemini
+      condition: proxy.pathsuffix MatchesPath "/v1/models"
+      target: gemini
+  flows: []
+  faultRules: []
+endpoints: []
+targets:
+  - name: anthropic
+    url: https://api.anthropic.com
+    flows: []
+    faultRules: []
+    httpTargetConnection:
+      properties:
+        property:
+          metadata:
+            name: io.timeout.millis
+          value: "18000000"
+      url: https://api.anthropic.com
+  - name: gemini
+    url: https://generativelanguage.googleapis.com
+    flows: []
+    faultRules: []
+    httpTargetConnection:
+      properties:
+        property:
+          metadata:
+            name: io.timeout.millis
+          value: "18000000"
+      url: https://generativelanguage.googleapis.com
+  - name: googlecloud
+    url: https://aiplatform.googleapis.com
+    flows: []
+    faultRules: []
+    httpTargetConnection:
+      properties:
+        property:
+          metadata:
+            name: io.timeout.millis
+          value: "18000000"
+      url: https://aiplatform.googleapis.com
+  - name: openai
+    url: https://api.openai.com
+    flows: []
+    faultRules: []
+    httpTargetConnection:
+      properties:
+        property:
+          metadata:
+            name: io.timeout.millis
+          value: "18000000"
+      url: https://api.openai.com
+policies: []
+resources: []
