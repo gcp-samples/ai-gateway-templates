@@ -7,7 +7,6 @@ In order to use these templates, you need to have the [aft](https://github.com/a
 ```sh
 # Set environment variables
 GOOGLE_CLOUD_PROJECT=your-project-id
-GOOGLE_CLOUD_LOCATION=europe-west1
 APIGEE_ENVIRONMENT=your-apigee-env
 
 # Install aft
@@ -15,6 +14,7 @@ npm i apigee-templater -g
 
 # Initialize Apigee AI Data Collectors
 cd tf
+source ../sh/tfclean.sh
 terraform init
 terraform apply -var="project_id=$GOOGLE_CLOUD_PROJECT"
 cd ..
@@ -26,15 +26,15 @@ Use these instructions to deploy the proxies from the different model providers.
 #### LLM Router
 This template routes between all models at the common **/llm** path.
 ```sh
-aft -i ./templates/models-all.yaml -o -o $GOOGLE_CLOUD_PROJECT:$APIGEE_ENVIRONMENT
+aft -i ./templates/models-all.yaml -o $GOOGLE_CLOUD_PROJECT:LLM-Router:$APIGEE_ENVIRONMENT
 ```
 
 #### Google Cloud Gemini
 Deploy proxies for the Google Cloud Model Garden Gemini models.
 ```sh
-aft -i ./templates/models-googlecloud-gemini.yaml -o $GOOGLE_CLOUD_PROJECT:$APIGEE_ENVIRONMENT
-aft -i ./templates/models-googlecloud-gemini-eu.yaml -o $GOOGLE_CLOUD_PROJECT:$APIGEE_ENVIRONMENT
-aft -i ./templates/models-googlecloud-gemini-us.yaml -o $GOOGLE_CLOUD_PROJECT:$APIGEE_ENVIRONMENT
+aft -i ./templates/models-googlecloud-gemini.yaml -o $GOOGLE_CLOUD_PROJECT:LLM-Gemini:$APIGEE_ENVIRONMENT
+aft -i ./templates/models-googlecloud-gemini-eu.yaml -o $GOOGLE_CLOUD_PROJECT:LLM-Anthropic:$APIGEE_ENVIRONMENT
+aft -i ./templates/models-googlecloud-gemini-us.yaml -o $GOOGLE_CLOUD_PROJECT:LLM-OpenAI:$APIGEE_ENVIRONMENT
 ```
 
 ### Anthropic
