@@ -9,13 +9,16 @@ defaultEndpoint:
   basePath: /llm
   routes:
     - name: anthropic
-      condition: proxy.pathsuffix MatchesPath "/v1/messages/**"
+      condition: proxy.pathsuffix MatchesPath "/v1/messages"
       target: anthropic
     - name: googlecloud
       condition: proxy.pathsuffix MatchesPath "/v1/projects/**"
       target: googlecloud
     - name: openai
-      condition: proxy.pathsuffix MatchesPath "/v1/responses/**"
+      condition: proxy.pathsuffix MatchesPath "/v1/responses"
+      target: openai
+    - name: openai-chat
+      condition: proxy.pathsuffix MatchesPath "/v1/chat/completions"
       target: openai
     - name: gemini
       condition: proxy.pathsuffix MatchesPath "/v1/models/**"
